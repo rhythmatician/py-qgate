@@ -101,6 +101,19 @@ usage: qgate [command] [--codex-stdin] [--ci] [--fix]
 - `qgate --ci` checks all Gate Targets in the Workspace without modifying them.
 - `qgate --type-checker dmypy <paths...>` uses dmypy for local file checks.
 
+### Codex hook
+
+`qgate init` creates [`.codex/hooks.json`](src/qgate/templates/hooks.json) only when
+the file is absent. If you have existing hooks, merge the template's `PostToolUse`
+entry into your configuration and review it in Codex. The [Codex hook](https://developers.openai.com/codex/hooks/)
+matches `apply_patch` and reads the patch from `tool_input.command`. Shell edits do
+not trigger this hook. Run `uv sync --locked` before the first edit so the locked
+environment contains qgate, Ruff and Pyright.
+
+The hook runs `uv run --locked qgate --codex-stdin --fix`. On failure Codex receives
+up to 8,000 characters of diagnostics on stderr with exit code 2. The edit remains
+in place. Run `uv run --locked qgate <paths>` for full diagnostics.
+
 Each external checker has a 300-second timeout by default. A repository with a slower full-tree
 check can set a finite positive per-command limit in `pyproject.toml`:
 

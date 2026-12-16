@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import shlex
 from pathlib import Path
 
 import pytest
@@ -100,12 +102,49 @@ def test_run_init_creates_files(tmp_path: Path) -> None:
     assert "uvx" not in pre_commit
     hooks = (tmp_path / ".codex" / "hooks.json").read_text()
     ci = (tmp_path / ".github" / "workflows" / "ci.yml").read_text()
-    assert "uv run qgate --codex-stdin --fix" in hooks
+    (handler,) = json.loads(hooks)["hooks"]["PostToolUse"]
+    assert handler["matcher"] == "^apply_patch$"
+    assert handler["hooks"] == [
+        {"type": "command", "command": "uv run --locked qgate --codex-stdin --fix"}
+    ]
     assert "uv run --locked qgate --ci" in ci
     assert "uvx" not in hooks
     assert "uvx" not in ci
     settings = json.loads((tmp_path / ".vscode" / "settings.json").read_text())
     assert settings["editor.formatOnSave"] is True
+
+
+def test_generated_hook_checks_only_the_patched_python_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["init"], workspace_root=tmp_path) == 0
+    capsys.readouterr()
+    hooks = json.loads((tmp_path / ".codex" / "hooks.json").read_text())
+    command = hooks["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+    event = {
+        "hook_event_name": "PostToolUse",
+        "cwd": str(tmp_path),
+        "tool_name": "apply_patch",
+        "tool_input": {
+            "command": "*** Begin Patch\n*** Add File: changed.py\n+x=1\n*** End Patch\n"
+        },
+        "tool_response": "Success. Updated the following files:\nA changed.py",
+    }
+    target = tmp_path / "changed.py"
+    target.write_text("x=1\n")
+    (tmp_path / "untouched.py").write_text("unrelated_error()\n")
+    args = shlex.split(command)[4:]
+    assert main(args, stdin=io.StringIO(json.dumps(event)), workspace_root=tmp_path) == 0
+    assert target.read_text() == "x = 1\n"
+    assert capsys.readouterr() == ("", "")
+
+    target.write_text("missing_name()\n" * 300)
+    assert main(args, stdin=io.StringIO(json.dumps(event)), workspace_root=tmp_path) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "changed.py" in err and "missing_name" in err and "untouched.py" not in err
+    assert len(err) <= 8000
+    assert "truncated" in err
 
 
 def test_run_init_skips_existing(tmp_path: Path) -> None:
