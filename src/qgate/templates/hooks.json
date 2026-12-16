@@ -1,9 +1,15 @@
 {
-  "hooks": [
-    {
-      "name": "quality-gate",
-      "event": "PostToolUse",
-      "command": "uv run qgate --codex-stdin --fix"
-    }
-  ]
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --locked qgate --codex-stdin --fix"
+          }
+        ]
+      }
+    ]
+  }
 }

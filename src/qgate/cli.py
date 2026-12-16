@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import sys
 import tomllib
 from collections.abc import Sequence
+from contextlib import nullcontext, redirect_stderr
 from importlib.metadata import version
 from pathlib import Path
 from typing import TextIO, cast
@@ -17,6 +19,7 @@ from qgate.engine import DEFAULT_COMMAND_TIMEOUT_SECONDS, run_gates, validate_co
 from qgate.targeting import select_all_gate_targets, select_gate_targets
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
+_CODEX_FEEDBACK_LIMIT = 8000
 _VSCODE_SETTINGS = "editor.formatOnSave"
 __all__ = ["_run_init", "main"]
 
@@ -355,14 +358,24 @@ def main(
             reported_working_directory=root,
         )
 
-    return run_gates(
-        files=files,
-        root=root,
-        ci=args.ci,
-        fix=args.fix,
-        type_checker=args.type_checker,
-        command_timeout_seconds=command_timeout_seconds,
-    )
+    # Codex forwards exit-2 stderr to the model. Keep full diagnostics for local and CI runs.
+    feedback = io.StringIO() if args.codex_stdin else None
+    with redirect_stderr(feedback) if feedback is not None else nullcontext():
+        status = run_gates(
+            files=files,
+            root=root,
+            ci=args.ci,
+            fix=args.fix,
+            type_checker=args.type_checker,
+            command_timeout_seconds=command_timeout_seconds,
+        )
+    if feedback is not None and status:
+        message = feedback.getvalue()
+        if len(message) > _CODEX_FEEDBACK_LIMIT:
+            note = "\n[Diagnostics truncated. Run uv run --locked qgate <paths> for details.]\n"
+            message = message[: _CODEX_FEEDBACK_LIMIT - len(note)] + note
+        sys.stderr.write(message)
+    return status
 
 
 if __name__ == "__main__":
