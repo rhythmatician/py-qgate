@@ -77,7 +77,7 @@ deliberately not:
 Bootstrap the current templates into a Python repository:
 
 ```bash
-uv add --dev "py-qgate @ git+https://github.com/rhythmatician/py-qgate" ruff pyright mypy
+uv add --dev "py-qgate @ git+https://github.com/rhythmatician/py-qgate" ruff pyright mypy pytest
 uv run qgate init
 ```
 
@@ -99,6 +99,9 @@ usage: qgate [command] [--codex-stdin] [--ci] [--fix]
 - `qgate --codex-stdin --fix` reads one Codex PostToolUse Change Event, applies safe Ruff fixes
   and formatting, then checks the selected Gate Targets with Pyright.
 - `qgate --ci` checks all Gate Targets in the Workspace without modifying them.
+  It performs static checks only; the generated CI workflow runs `pytest -ra` separately.
+  Existing workflows must add that test step explicitly. Pytest reports collection and outcomes,
+  and its nonzero exit status (including no tests collected) fails CI.
 - `qgate --type-checker dmypy <paths...>` uses dmypy for local file checks.
 
 ### Codex hook

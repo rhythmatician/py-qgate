@@ -13,3 +13,5 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Quality Gate
         run: uv run --locked qgate --ci
+      - name: Unit tests
+        run: uv run --locked pytest -ra
